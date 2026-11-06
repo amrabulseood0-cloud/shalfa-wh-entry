@@ -23,7 +23,7 @@ button.p{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:60
 .ln{display:grid;grid-template-columns:28px minmax(170px,2fr) 110px minmax(120px,2fr);gap:8px;align-items:center;margin-bottom:6px}
 .ln .n{color:var(--mut);text-align:center}.info{font-size:12.5px;color:var(--mut);min-width:0}
 .bad{color:var(--bad)}.ok{color:var(--ok)}.warn{color:var(--warn)}
-table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;unicode-bidi:plaintext}
 .sc{overflow-x:auto}.msg{padding:8px 12px;border-radius:8px;margin:8px 0;font-size:14px}
 .msg.e{background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)}.msg.s{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
 .tag{font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid var(--line)}
@@ -38,6 +38,8 @@ const SUPABASE_URL="https://rswrkkwpsrhcceuxkmaz.supabase.co";
 const SUPABASE_KEY="sb_publishable_z8ZMIa6zXaxaG6FjIa6IAA_Qsqz2oIM"; // مفتاح عام: لا يقرأ شيء بدون تسجيل دخول (RLS)
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const $=id=>document.getElementById(id),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const AR=new Intl.Collator("ar",{sensitivity:"base",numeric:true,ignorePunctuation:true}),norm=s=>String(s??"").replace(/[\u064B-\u0652\u0640]/g,"").replace(/[أإآ]/g,"ا").replace(/ى/g,"ي").replace(/\s+/g," ").trim();
+const byAr=(a,b)=>AR.compare(norm(a),norm(b))||AR.compare(a,b);
 const F=n=>n==null?"—":(+n).toLocaleString("en",{maximumFractionDigits:2});
 const S={user:null,items:[],byCode:{},parties:{issue:[],receipt:[]},kind:"issue",lines:[],recent:[],msg:null,busy:false};
 const blank=()=>Array.from({length:10},()=>({v:"",q:""}));S.lines=blank();
@@ -50,8 +52,9 @@ async function load(){render();try{
  const p=await sb.from("app_parties").select("kind,name").range(0,4999);
  const r=await sb.from("app_movements").select("*").order("created_at",{ascending:false}).limit(100);
  if(a.error||p.error||r.error)throw (a.error||p.error||r.error);
- S.items=a.data;S.byCode={};S.items.forEach(x=>S.byCode[x.code.toUpperCase()]=x);
- S.parties={issue:[],receipt:[]};p.data.forEach(x=>S.parties[x.kind]?.push(x.name));
+ S.items=a.data.slice().sort((x,y)=>byAr(x.name,y.name)||AR.compare(x.code,y.code));S.byCode={};S.items.forEach(x=>S.byCode[x.code.toUpperCase()]=x);
+ S.parties={issue:[],receipt:[]};const seenP={};p.data.forEach(x=>{const n=String(x.name??"").replace(/\s+/g," ").trim(),k=x.kind+"|"+norm(n);if(n&&S.parties[x.kind]&&!seenP[k]){seenP[k]=1;S.parties[x.kind].push(n)}});
+ Object.values(S.parties).forEach(l=>l.sort(byAr));
  S.recent=r.data;S.msg=null}catch(e){S.msg={t:"تعذر تحميل البيانات: "+(e.message||e),k:"e"}}render()}
 function render(){const el=$("app");
  if(!S.user){el.innerHTML=`<div class="card login"><h1>Shalfa WH Control</h1><p style="color:var(--mut)">تسجيل الحركات — دخول المصرّح لهم فقط</p>
@@ -60,7 +63,7 @@ function render(){const el=$("app");
  <button class="p" id="go" style="width:100%">دخول</button>${S.msg?`<div class="msg ${S.msg.k}">${esc(S.msg.t)}</div>`:""}</div>`;
   const go=async()=>{const{error}=await sb.auth.signInWithPassword({email:$("em").value.trim(),password:$("pw").value});if(error)say("بيانات الدخول غير صحيحة","e")};
   $("go").onclick=go;$("pw").onkeydown=e=>{if(e.key==="Enter")go()};return}
- const iss=S.kind==="issue",dl=S.parties[S.kind].slice().sort().map(n=>`<option value="${esc(n)}">`).join("");
+ const iss=S.kind==="issue",dl=S.parties[S.kind].map(n=>`<option value="${esc(n)}">`).join("");
  const keep=document.activeElement&&document.activeElement.id;
  el.innerHTML=`<div class="top"><div><h1>تسجيل حركة مخزن</h1><div style="color:var(--mut);font-size:12.5px">${esc(S.user.email)} · ${S.items.length} صنف</div></div>
  <div><button id="rl">تحديث</button> <button id="lo">خروج</button></div></div>
